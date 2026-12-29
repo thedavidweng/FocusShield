@@ -43,6 +43,7 @@ async function syncRegisteredScripts() {
       runAt: 'document_start',
       world: 'MAIN',
       allFrames: true,
+      matchOriginAsFallback: true,
       persistAcrossSessions: true
     });
   }
@@ -56,6 +57,7 @@ async function syncRegisteredScripts() {
       runAt: 'document_start',
       world: 'MAIN',
       allFrames: true,
+      matchOriginAsFallback: true,
       persistAcrossSessions: true
     });
   }

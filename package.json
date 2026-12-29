@@ -1,6 +1,6 @@
 {
   "name": "focus-shield",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Block intrusive focus/fullscreen detection for a calmer experience",
   "type": "module",
   "scripts": {

@@ -4,29 +4,74 @@
 (function () {
     'use strict';
 
-    const eventProps = [
-        { obj: window, props: ['onblur', 'onfocus', 'onmouseleave', 'onmouseout'] },
-        { obj: document, props: ['onvisibilitychange', 'onwebkitvisibilitychange', 'onmouseleave', 'onmouseout'] }
-    ];
+    const nativeToString = Function.prototype.toString;
+    const forgedToString = new WeakMap();
 
-    eventProps.forEach(({ obj, props }) => {
-        props.forEach(prop => {
-            try {
-                Object.defineProperty(obj, prop, {
-                    get: () => null,
-                    set: () => {},
-                    configurable: true,
-                    enumerable: true
-                });
-            } catch (e) {
-                console.error(`Failed to intercept ${prop}:`, e);
-            }
-        });
+    function forgeToString(fn, text) {
+        forgedToString.set(fn, text);
+        return fn;
+    }
+
+    function makeGetter(prop, value) {
+        const fn = function () { return value; };
+        try {
+            Object.defineProperty(fn, 'name', { value: `get ${prop}`, configurable: true });
+        } catch (e) {}
+        return forgeToString(fn, `function get ${prop}() { [native code] }`);
+    }
+
+    function makeSetter(prop) {
+        const fn = function () {};
+        try {
+            Object.defineProperty(fn, 'name', { value: `set ${prop}`, configurable: true });
+        } catch (e) {}
+        return forgeToString(fn, `function set ${prop}() { [native code] }`);
+    }
+
+    function fakeNative(fn, name) {
+        try {
+            Object.defineProperty(fn, 'name', { value: name, configurable: true });
+        } catch (e) {}
+        return forgeToString(fn, `function ${name}() { [native code] }`);
+    }
+
+    const toString = function () {
+        if (forgedToString.has(this)) return forgedToString.get(this);
+        return nativeToString.call(this);
+    };
+    fakeNative(toString, 'toString');
+    Object.defineProperty(Function.prototype, 'toString', {
+        value: toString,
+        writable: true,
+        configurable: true,
+        enumerable: false
+    });
+
+    ['onblur', 'onfocus', 'onmouseleave', 'onmouseout'].forEach(prop => {
+        try {
+            Object.defineProperty(window, prop, {
+                get: makeGetter(prop, null),
+                set: makeSetter(prop),
+                configurable: true,
+                enumerable: true
+            });
+        } catch (e) {}
+    });
+
+    ['onvisibilitychange', 'onwebkitvisibilitychange', 'onmouseleave', 'onmouseout'].forEach(prop => {
+        try {
+            Object.defineProperty(Document.prototype, prop, {
+                get: makeGetter(prop, null),
+                set: makeSetter(prop),
+                configurable: true,
+                enumerable: true
+            });
+        } catch (e) {}
     });
 
     const originalAddEventListener = EventTarget.prototype.addEventListener;
 
-    EventTarget.prototype.addEventListener = function (type, listener, options) {
+    const addEventListener = function (type, listener, options) {
         if (this === window && (type === 'blur' || type === 'focus')) {
             return;
         }
@@ -42,22 +87,37 @@
 
         return originalAddEventListener.call(this, type, listener, options);
     };
+    fakeNative(addEventListener, 'addEventListener');
+    Object.defineProperty(EventTarget.prototype, 'addEventListener', {
+        value: addEventListener,
+        writable: true,
+        configurable: true,
+        enumerable: true
+    });
 
-    try {
-        Object.defineProperties(Document.prototype, {
-            hidden: { get: () => false, configurable: true },
-            visibilityState: { get: () => 'visible', configurable: true },
-            webkitHidden: { get: () => false, configurable: true },
-            webkitVisibilityState: { get: () => 'visible', configurable: true }
-        });
-    } catch (e) {
-        console.error('Failed to fake document visibility state:', e);
-    }
+    const visibilityProps = {
+        hidden: false,
+        visibilityState: 'visible',
+        webkitHidden: false,
+        webkitVisibilityState: 'visible'
+    };
 
-    try {
-        document.hasFocus = () => true;
-        Document.prototype.hasFocus = () => true;
-    } catch (e) {
-        console.error('Failed to fake hasFocus:', e);
-    }
+    Object.entries(visibilityProps).forEach(([prop, value]) => {
+        try {
+            Object.defineProperty(Document.prototype, prop, {
+                get: makeGetter(prop, value),
+                configurable: true,
+                enumerable: true
+            });
+        } catch (e) {}
+    });
+
+    const hasFocus = function () { return true; };
+    fakeNative(hasFocus, 'hasFocus');
+    Object.defineProperty(Document.prototype, 'hasFocus', {
+        value: hasFocus,
+        writable: true,
+        configurable: true,
+        enumerable: true
+    });
 })();
